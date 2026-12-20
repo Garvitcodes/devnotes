@@ -1,41 +1,45 @@
-import { HttpError } from "../utils/HttpError.js";
+import mongoose from 'mongoose';
+import { Note } from '../models/Note.js';
+import { HttpError } from '../utils/HttpError.js';
 
-let notes = [];
-let nextId = 1;
+// GET /api/notes?tag=js&q=hooks&page=1&limit=20
+export async function listNotes(req, res) {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Number(req.query.limit) || 20);
 
-function findNote(id) {
-    const note = notes.find(n => n.id === id);
-    if (!note) throw new HttpError(404, `Note with id ${id} not found`);
-    return note;
+  const filter = {};
+  if (req.query.tag) filter.tags = String(req.query.tag);
+  if (req.query.q) filter.$text = mongoose.trusted({ $search: String(req.query.q) });
+
+  const [data, total] = await Promise.all([
+    Note.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+    Note.countDocuments(filter),
+  ]);
+  res.json({ data, page, limit, total });
 }
 
-export function getAllNotes(req, res) {
-    res.json(notes);
+export async function getNote(req, res) {
+  const note = await Note.findById(req.params.id);
+  if (!note) throw new HttpError(404, 'Note not found');
+  res.json(note);
 }
 
-export function listNotes(req, res) {
-    const { tag } = req.query;
-    return res.json(tag ? notes.filter(note => note.tags.includes(tag)) : notes);
+export async function createNote(req, res) {
+  const note = await Note.create(req.body);
+  res.status(201).json(note);
 }
 
-export function getNote(req, res) {
-    res.json(findNote(Number(req.params.id)));
+export async function updateNote(req, res) {
+  const note = await Note.findByIdAndUpdate(req.params.id, req.body, {
+    returnDocument: 'after',                 // return the updated note, not the old one
+    runValidators: true,
+  });
+  if (!note) throw new HttpError(404, 'Note not found');
+  res.json(note);
 }
 
-export function createNote(req, res) {
-    const note = { id: nextId++, ...req.body, createdAt: new Date().toISOString() };
-    notes.push(note);
-    res.status(201).json(note);
-}
-
-export function updateNote(req, res) {
-    const note = findNote(Number(req.params.id));
-    Object.assign(note, req.body);
-    res.json(note);
-}
-
-export function deleteNote(req, res) {
-    const note = findNote(Number(req.params.id));
-    notes = notes.filter(n => n.id !== note.id);
-    res.status(204).end();
+export async function deleteNote(req, res) {
+  const note = await Note.findByIdAndDelete(req.params.id);
+  if (!note) throw new HttpError(404, 'Note not found');
+  res.status(204).end();
 }
