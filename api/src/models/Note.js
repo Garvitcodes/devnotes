@@ -5,6 +5,7 @@ const noteSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, maxlength: 200 },
     content: { type: String, default: '' },
     tags: { type: [String], default: [] },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
   {
     timestamps: true,                        // adds createdAt and updatedAt automatically
@@ -18,7 +19,7 @@ const noteSchema = new mongoose.Schema(
   },
 );
 
-noteSchema.index({ createdAt: -1 });         // newest-first lists stay fast
+noteSchema.index({ owner: 1, createdAt: -1 }); // "my notes, newest first" stays fast
 noteSchema.index({ title: 'text', content: 'text' }); // enables ?q= search
 
 export const Note = mongoose.model('Note', noteSchema);
